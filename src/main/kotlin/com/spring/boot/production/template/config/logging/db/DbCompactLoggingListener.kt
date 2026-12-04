@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component
 import java.sql.SQLException
 import java.util.Optional
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 @Aspect
 @Component
@@ -26,6 +27,7 @@ class DbCompactLoggingListener(
     @Value("\${db.logging.enabled}") private val isDbLoggingEnabled: Boolean,
 ) {
     private val log = LoggerFactory.getLogger(DbCompactLoggingListener::class.java)
+    private val tableNamesCache = ConcurrentHashMap<Class<*>, String>()
     private val stringDbCallFormat = """
         
         ********************* DB Call *********************
@@ -87,9 +89,11 @@ class DbCompactLoggingListener(
             val repoInterface = joinPoint.target.javaClass.interfaces.firstOrNull {
                 Repository::class.java.isAssignableFrom(it) && !it.name.startsWith("org.springframework.data")
             } ?: return "UNKNOWN"
-            val types = GenericTypeResolver.resolveTypeArguments(repoInterface, Repository::class.java)
-            val entityClass = types?.firstOrNull() ?: return "UNKNOWN"
-            entityClass.getAnnotation(Table::class.java)?.name?.takeIf { it.isNotBlank() } ?: entityClass.simpleName
+            tableNamesCache.getOrPut(repoInterface) {
+                val types = GenericTypeResolver.resolveTypeArguments(repoInterface, Repository::class.java)
+                val entityClass = types?.firstOrNull() ?: return@getOrPut "UNKNOWN"
+                entityClass.getAnnotation(Table::class.java)?.name?.takeIf { it.isNotBlank() } ?: entityClass.simpleName
+            }
         } catch (ex: Exception) {
             "UNKNOWN" // Защита на случай, если что-то пойдет не так при рефлексии
         }
