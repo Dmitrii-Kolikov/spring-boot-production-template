@@ -137,7 +137,7 @@ External HTTP calls use `CustomFeignClientLogger` to merge requests and response
       deserialization:
         fail-on-unknown-properties: false
   ```
-* **Запрет лишних полей**: Чтобы логи Feign-клиентов гарантированно были сокращенными и не содержали избыточных данных от внешних систем, в JSON-схемах **обязательно** нужно указывать параметр:
-  ```json
-  "additionalProperties": false
-  ```
+* **Disallow Extra Fields**: To ensure Feign client logs stay compact and do not capture redundant data from external systems, you **must** specify this parameter in your JSON schemas:
+```json
+"additionalProperties": false
+```
