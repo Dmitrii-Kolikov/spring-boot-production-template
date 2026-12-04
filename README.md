@@ -1,153 +1,115 @@
 # 🛠️ spring-boot-production-template
 
----
-## ⏰ Работа с часовыми поясами (DateTime Architecture)
-
-В проекте реализован сквозной изолированный UTC-канал для работы с датами и временем. Система спроектирована по принципу: **«Храним и передаем в UTC (Гринвич) — отображаем там, где удобно пользователю»**.
-
-### ⚙️ Спецификация работы с временными зонами
-* **Изоляция бэкенда (UTC-туннель)**: Благодаря свойству `spring.jpa.properties.hibernate.jdbc.time_zone=UTC`, Hibernate принудительно общается с базой данных только по Гринвичу, полностью игнорируя локальные настройки сервера приложений или сервера БД.
-* **Строгая типизация данных**: На уровне Kotlin-сущностей запрещено использование `LocalDateTime` (отсекающего зоны). Все временные точки объявляются как `OffsetDateTime` или `Instant`, а новые даты генерируются строго через бекенд (`OffsetDateTime.now(ZoneOffset.UTC)`), исключая использование `DEFAULT CURRENT_TIMESTSMPT` на стороне СУБД.
-* **Универсальное хранение и индексация**: B PostgreSQL используется тип `TIMESTAMP WITH TIME ZONE`. На диске данные всегда лежат в UTC, что обеспечивает прямое и максимально быстрое сравнение по B-Tree индексам без накладных расходов на конвертацию. 
-* **Локализация отображения (DBeaver / pgAdmin)**: База данных автоматически подстраивает отображение дат под конкретного разработчика. Изменение часового пояса сессии (например, через команду `SET TIME ZONE 'Asia/Yekaterinburg'`) безопасно, изолировано и меняет картинку только на мониторе запустившего ее человека, не влияя на коллег и бэкенд.
-
-### 🔄 Жизненный цикл данных (Data Flow)
-
-Ниже описан эталонный путь прохождения временной точки (на примере создания встречи пользователем из Владивостока, у которого на часах `23:00`):
-
-1. **Фронтенд (Браузер пользователя, UTC+10)**:
-   Библиотеки фронтенда переводят локальное время (`23:00`) в Гринвич и отправляют в REST-слой бэкенда ISO-строку:
-   `"2026-07-01T13:00:00Z"`
-2. **Бэкенд (Spring / Kotlin Controller)**:
-   Строка десериализуется в объект `OffsetDateTime` (или `Instant`). Бәкенд видит чистую точку на временной шкале:
-   `2026-07-01T13:00:00.000Z`
-3. **Слой данных (Hibernate / JDBC)**:
-   При сохранении сущности срабатывает настройка `time_zone=UTC`. Драйвер передает значение в базу «один к одному», исключая влияние локального времени самого сервера.
-4. **СУБД (PostgreSQL, TIMESTAMPTZ)**:
-   База принимает данные и записывает на диск эталонные **`13:00:00`**, 
-5. **Анализ данных (DBeaver / pgAdmin)**:
-   * Разработчик из **Москвы** делает `SELECT` и видит: `16:00:00+03`
-   * Разработчик из **Екатеринбурга** (выполнив `SET TIME ZONE 'Asia/Yekaterinburg`) видит: `18:00:00+05`
-   * При этом физические данные на диске и логика бэкенда остаются **нетронутыми**.
----
-## 📥 REST-слой: Логирование, Маскирование и Валидация
-
-Для автоматического контроля, логирования и защиты входящего REST-трафика используется специализированный компонент **`RestLoggingFilter`** (компонент `OncePerRequestFilter` с наивысшим приоритетом выполнения).
-
-### ⚙️ Спецификация работы логгера
-* **Поддержка Kotlin Coroutines (Async Dispatch)**: Корректно обрабатывает асинхронный запуск потоков без дублирования записей. Входящий запрос логируется сразу (`Rest request call`), а ответ (`Rest response call`) — строго после того, как корутина вернет данные в поток ответа.
-* **Маскирование данных**: Динамически определяет эндпоинты через `RequestMappingHandlerMapping` и скрывает чувствительные поля на основе аннотации `@MaskedFields` над методами контроллеров.
-* **Раздельные блоки**: Запрос и ответ выводятся изолированными структурами, каждая из которых содержит заголовки, тело и сквозной `REST_ID` для точного отслеживания времени обработки вызова сервером.
-
-### 🛡️ Валидация по JSON-схемам (`@Valid`)
-В контрактах контроллеров настроена строгая валидация структуры данных на соответствие заданным JSON-схемам:
-* **Валидация запросов и ответов**: Аннотация `@Valid` применяется **как к входящим RequestDTO, так и к исходящим ResponseDTO** (возвращаемым значениям методов контроллера).
-* **Контроль структуры**: Это гарантирует, что клиент не сможет прислать некорректный JSON, а сервер — отдать наружу ответ, не соответствующий утвержденной схеме контракта.
-
-### 🚨 Технические зависимости
-* **Обработка ошибок**: Для перехвата исключений и корректного вывода тела ответа при сбоях фильтр требует обязательного наличия настроенного `@RestControllerAdvice`.
+> 🌐 **[Читать на русском (Russian version)](README.ru.md)**
 
 ---
-## 🏗️ Особенности работы с БД: Управление транзакциями и явный Flush
+## ⏰ Timezone Handling (DateTime Architecture)
 
-В нашем микросервисе используется гибридный подход к работе с Hibernate. Мы **отказались от неявного закрытия транзакций** в пользу ручного управления сбросом буфера (*Explicit Flush*).
+The project implements an end-to-end isolated UTC channel. The core principle is **"Store and transmit in UTC — display in the user's local timezone"**.
 
-> [!IMPORTANT]  
-> В проекте строго запрещено изменять сущности в памяти и надеяться, что Hibernate сам запушит изменения в БД в конце метода. Все изменения должны отправляться в базу явно.
+### ⚙️ Timezone Specification
+* **Backend Isolation**: Configured via `spring.jpa.properties.hibernate.jdbc.time_zone=UTC` so Hibernate communicates with the database strictly in UTC.
+* **Strict Data Typing**: `LocalDateTime` is prohibited; timestamps use `OffsetDateTime` or `Instant` generated on the backend (`OffsetDateTime.now(ZoneOffset.UTC)`).
+* **Universal Storage**: Stored in PostgreSQL as `TIMESTAMPTZ` for direct B-Tree index comparisons without conversion overhead.
+* **Display Localization**: Database clients adjust display time per session (e.g., `SET TIME ZONE 'Asia/Yekaterinburg'`) without affecting backend logic.
 
-### 🛑 Почему мы пишем именно так?
-
-1. **Защита пула соединений (Connection Pool)**  
-   Все долгие интеграционные вызовы (внешние REST/gRPC API) выполняются **вне** аннотации `@Transactional`. Мы открываем транзакции точечно, только на момент непосредственной записи данных в БД. Это защищает приложение от исчерпания соединений и зависания базы под высокой нагрузкой.
-
-2. **Честные метрики и логи выполнения**  
-   Наш логгер `DbCompactLogging` перехватывает вызовы репозиториев и замеряет точное время выполнения SQL-запросов. Если полагаться на автоматический коммит Спринга, Hibernate отправит все `UPDATE` запросы уже после завершения метода сервиса. Из-за этого логгер фиксировал бы ложные `0 ms`, а реальная тяжелая нагрузка на БД оставалась бы «слепой».
-
----
-
-### 🛠️ Инструкция для разработчиков
-
-При написании кода в слое БД следуйте железным правилам:
-
-* **Для создания новых записей (`INSERT`)**
-  Используйте `repository.saveAndFlush(newEntity)`.
-
-* **Для обновления существующих записей (`UPDATE`)**
-  Изменяйте поля Managed — объекта прямо в памяти (мутация «на месте») и сразу после этого вызывайте `repository.flush()`.
-
-* **Для пакетных операций небольшого объема (`Batch INSERT/UPDATE` до 20 записей)**  
-  Сначала наполняйте списки или вызывайте `repository.saveAll(listOfEntities)`, и строго после этого делайте один общий `repository.flush()` для фиксации батча.
-
-* **Для пакетных операций большого объема (`Batch INSERT/UPDATE` свыше 20 записей)**  
-  При обработке больших массивов данных включается адаптивный пакетный режим **Smart Chunking**. Список данных нарезается в коде на пачки строго по 50 элеметов (через `.chunked(50)`), и каждая пачка коммитится изолированно с помощью `@Transactional(propagation = Propagation.REQUIRES_NEW)`. Это защищает базу от долгих блокировок строк (*Locks/Deadlocks*), а память приложения — от перегрузки.
-
-* **Запрет на использование `.copy()` при обновлениях**  
-  При изменении сущностей **нельзя** использовать метод `.copy()` у Kotlin Data-классов. Метод `.copy()` создаёт абсолютно новый объект в памяти. Из-за этого объект вылетает из контекста Hibernate (становится Detached), ломается оптимизация `@DynamicUpdate`, и Hibernate выполняет лишний скрытый `SELECT`, перезаписывая абсолютно все колонки таблицы целиком.
+### 🔄 Data Lifecycle (Data Flow)
+Example of a user in Vladivostok (UTC+10) creating an event at `23:00` local time:
+1. **Frontend**: Converts `23:00` to UTC and sends `"2026-07-01T13:00:00Z"` via ISO-8601.
+2. **Backend**: Deserializes into `OffsetDateTime` / `Instant` (`2026-07-01T13:00:00.000Z`).
+3. **Data Layer**: JDBC passes the value 1:1 to the database.
+4. **DBMS**: Writes canonical **`13:00:00`** to disk.
+5. **Data Inspection**: Sessions in Moscow or Yekaterinburg display local offsets (`+03` or `+05`) while physical data remains untouched.
 
 ---
+## 📥 REST Layer: Logging, Masking & Validation
 
-### 📝 Примеры кода
+Incoming REST traffic is handled by **`RestLoggingFilter`** (`OncePerRequestFilter`).
 
-#### 1. Правильное обновление (Single UPDATE)
+### ⚙️ Logger & Validation
+* **Async & Coroutines Support**: Logs immediate request calls (`Rest request call`) and defers response logging (`Rest response call`) after coroutine execution.
+* **PII Masking**: Dynamically resolves endpoints and masks sensitive fields based on `@MaskedFields`.
+* **Separated Log Blocks**: Requests and responses use structured blocks tracked via a correlation `REST_ID`.
+* **JSON Schema Validation**: Enforces `@Valid` on both incoming `RequestDTO` parameters and outgoing `ResponseDTO` return types. Requires a `@RestControllerAdvice` handler for exception intercepting.
+
+---
+## 🏗️ Database Layer: Transaction Management & Explicit Flush
+
+The project uses manual buffer flushing (*Explicit Flush*) instead of implicit transaction commits.
+
+### 🛑 Why We Write Code This Way
+1. **Connection Pool Protection**: Long-running integration calls execute outside `@Transactional` boundaries, opening transactions strictly for database writes.
+2. **Accurate Metrics**: `DbCompactLogging` measures exact SQL execution times before explicit flushes occur.
+
+### 🛠️ Developer Guidelines
+* **INSERT**: Use `repository.saveAndFlush(newEntity)`.
+* **UPDATE**: Mutate managed entities in-place and call `repository.flush()`.
+* **Small Batches (≤ 20 records)**: Use `repository.saveAll(...)` followed by a single `repository.flush()`.
+* **Large Batches (> 20 records)**: Use Smart Chunking (`.chunked(50)`) inside short-lived `@Transactional` methods to avoid long-held row locks.
+* **Prohibition of `.copy()`**: Never use Kotlin data class `.copy()` on updates, as it detaches entities from the Hibernate persistence context and triggers extra `SELECT` queries.
+
+### 📝 Code Examples
+
+#### 1. Standard Update (Single UPDATE)
 ```kotlin
 val position = positionsRepository.findByIdOrNull(id)
 if (position != null) {
-    // 1. Меняем поля существующего объекта (мутация на месте)
+    // 1. Mutate existing entity fields in-place
     position.toUpdatePositionFromIndividualUpdate(rq, regionCode, rs)
-    
-    // 2. Явный пуш в базу + честный замер времени аспект-логгером
+
+    // 2. Explicit flush to DB + accurate execution time metric via aspect logger
     positionsRepository.flush()
 }
 ```
 
-#### 2. Правильная работа со списками (Batch до 20 записей)
+#### 2. Small Batch Processing (Batch up to 20 records)
 ```kotlin
 val employeesToSave = mutableListOf<EmployeeEntity>()
 
 rs.employee.forEach { dto ->
     val existingEmployee = existingEmployeesMap[dto.employeeNumber]
     if (existingEmployee != null) {
-        existingEmployee.toUpdateEmployeeFromIndividualUpdate(individualId, dto) // Мутируем
+        existingEmployee.toUpdateEmployeeFromIndividualUpdate(individualId, dto) // Mutate in-place
     } else {
-        employeesToSave.add(rs.toSaveEmployeeFromIndividualUpdate(dto)) // Создаем новый
+        employeesToSave.add(rs.toSaveEmployeeFromIndividualUpdate(dto)) // Create new entity
     }
 }
 
-// Если были новые записи - передаем их в saveAll
+// Pass new records to saveAll if present
 if (employeesToSave.isNotEmpty()) {
     employeeRepository.saveAll(employeesToSave)
 }
 
-// Один общий flush на весь блок для экономии ресурсов и красивого лога
+// Single flush for the entire batch to save resources and keep logs clean
 employeeRepository.flush()
 ```
 
-#### 2. Адаптивная пакетная обработка больших списков (Batch свыше 20 записей)
+#### 3. Adaptive Batch Processing for Large Datasets (Batch over 20 records)
 
-**Логика ветвления в вызывающем коде (вне контекста текущей транзакции):**
+**Caller-side chunking logic (outside any active transaction):**
 ```kotlin
 employeeList.chunked(50).forEach { batchList ->
     employeeService.saveSingleBatch(batchList)
 }
 ```
 
-**Реализация в Сервисе (Паттерн Fetch -> Modify -> Flush):**
+**Service implementation (Fetch -> Modify -> Flush pattern):**
 ```kotlin
-//
-@Transactional(propagation = Propagation.REQUIRES_NEW)
+
+@Transactional
 override fun saveSingleBatch(employees: List<EmployeeDto>) {
     if (employees.isEmpty()) return
-    
-    //Собираем все ID из пришедшей пачки DTO
-    val ids = employees.mapNotNull { it.id }
-    
-    // 1. Fetch: Выгружаем сущности за 1 запрос через IN. Теперь они Managed
-    val employeesFromDb = employeeRepository.findByAllId(ids)
-    
-    //Создаем быструю мапу для поиска personalNumber
-    val personalNumberMap = employees.associateBy { it.id to it.personalNumber }
 
-    // 2. Modify: Идем строго по списку записей из БД и меняем значения на месте (без .copy())
+    // Collect all IDs from the incoming DTO chunk
+    val ids = employees.mapNotNull { it.id }
+
+    // 1. Fetch: Load entities in a single IN query (now Managed)
+    val employeesFromDb = employeeRepository.findByAllId(ids)
+
+    // Build a lookup map for personalNumber
+    val personalNumberMap = employees.associateBy({ it.id }, { it.personalNumber })
+
+    // 2. Modify: Iterate over DB entities and mutate fields in-place (no .copy())
     employeesFromDb.forEach { entity ->
         val personalNumber = personalNumberMap[entity.id]
         if (personalNumber != null) {
@@ -155,23 +117,20 @@ override fun saveSingleBatch(employees: List<EmployeeDto>) {
         }
     }
 
-    // 3. Flush: Явно отправляем изменения в БД.
+    // 3. Flush: Explicitly push changes to the database
     employeeRepository.flush()
 }
 ```
 ---
+## 📡 Integration Logs: Custom Feign Client Logger
 
-## 📡 Интеграционные логи: Кастомное логирование Feign-клиентов
+External HTTP calls use `CustomFeignClientLogger` to merge requests and responses into a single compact block (`Integration call`).
 
-Для внешних вызовов используется общая конфигурация (`CustomFeignClientLogger`), которая объединяет запрос и ответ в **один компактный блок** (`Integration call`) и оптимизирует размер логов.
+### ⚙️ Requirements & Configuration
+* **PII Data Masking**: Masks sensitive fields based on `@MaskedFields` on Feign client methods.
+* **Payload Filtering**: Strips extraneous fields when `isRestShortLogs` is enabled.
+* **Jackson & Schema Settings**: Requires `spring.jackson.deserialization.fail-on-unknown-properties: false` and strict JSON schema definitions (`"additionalProperties": false`).
 
-### ⚙️ Спецификация работы логгера
-1. **Маскирование данных**: Поточно скрывает приватные и чувствительные данные на основе аннотации `@MaskedFields` над методами Feign-клиентов (через потоковый JSON-маскер).
-2. **Фильтрация и сокращение логов (`isRestShortLogs`)**: При включенном флаге удаляет из тела ответа лишние поля, не входящие в официальную структуру DTO метода.
-3. **Объединенный формат**: Предотвращает дублирование и разрыв записей в консоли. Запрос и ответ выводятся одной атомарной структурой, привязанной к сквозному `REST_ID`.
-
-### 🚨 Важные требования при разработке
-* **Конфигурация Jackson**: Для корректной фильтрации структуры DTO в `application.yaml` обязательно должно быть отключено падение при неизвестных свойствах:
 ```yaml
   spring:
     jackson:
