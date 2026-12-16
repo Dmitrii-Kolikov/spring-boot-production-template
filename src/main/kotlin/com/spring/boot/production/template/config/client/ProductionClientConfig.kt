@@ -1,6 +1,5 @@
 package com.spring.boot.production.template.config.client
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.spring.boot.production.template.config.exception.feature.ProductionErrorDecoder
 import com.spring.boot.production.template.config.header.Headers
 import com.spring.boot.production.template.utils.Utils
@@ -9,12 +8,13 @@ import feign.RequestTemplate
 import feign.codec.ErrorDecoder
 import org.slf4j.MDC
 import org.springframework.context.annotation.Bean
+import tools.jackson.databind.json.JsonMapper
 
 class ProductionClientConfig {
 
     @Bean
-    fun errorDecoder(objectMapper: ObjectMapper): ErrorDecoder {
-        return ProductionErrorDecoder(objectMapper)
+    fun errorDecoder(jsonMapper: JsonMapper): ErrorDecoder {
+        return ProductionErrorDecoder(jsonMapper)
     }
 
     @Bean

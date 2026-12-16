@@ -1,23 +1,23 @@
 package com.spring.boot.production.template.config.logging.fiegn
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import feign.Logger
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import tools.jackson.databind.json.JsonMapper
 
 @Configuration
 class LoggerConfig {
 
     @Bean
     fun customFeignClientLogger(
-        objectMapper: ObjectMapper,
+        jsonMapper: JsonMapper,
         @Value("\${feign.logging.enabled:false}") isFeignLoggingEnabled: Boolean,
         @Value("\${feign.masking.enabled:false}") isFeignMaskingEnabled: Boolean,
         @Value("\${feign.short.logs:false}") isFeignShortLogs: Boolean,
         @Value("\${feign.max.loggable.size:2048}") feignMaxLoggableSize: Int
     ): Logger {
-        return CustomFeignClientLogger(objectMapper, isFeignLoggingEnabled, isFeignMaskingEnabled, isFeignShortLogs, feignMaxLoggableSize)
+        return CustomFeignClientLogger(jsonMapper, isFeignLoggingEnabled, isFeignMaskingEnabled, isFeignShortLogs, feignMaxLoggableSize)
     }
 
     @Bean

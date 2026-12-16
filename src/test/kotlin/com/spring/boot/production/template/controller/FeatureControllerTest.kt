@@ -4,7 +4,7 @@ import com.spring.boot.production.template.api.dto.rest.FeatureModelListRsDto
 import com.spring.boot.production.template.api.dto.rest.FeatureModelRsDto
 import com.spring.boot.production.template.config.header.Headers
 import com.spring.boot.production.template.service.api.IFeatureService
-import com.spring.boot.production.template.utils.UtilsTest
+import com.spring.boot.production.template.utils.UtilsTest.Companion.jsonMapperMock
 import com.spring.boot.production.template.utils.UtilsTest.Companion.readJsonResource
 import com.spring.boot.production.template.utils.UtilsTest.Companion.readTextResource
 import kotlinx.coroutines.test.runTest
@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
+import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
 
 @WebMvcTest(FeatureController::class)
@@ -32,7 +33,7 @@ class FeatureControllerTest {
     @MockitoBean
     private lateinit var featureService: IFeatureService
 
-    private val objectMapper = UtilsTest.jacksonObjectMapperMock()
+    private val jsonMapper: JsonMapper = jsonMapperMock()
 
     @Nested
     inner class GetFeatureControllerTest {
@@ -87,7 +88,7 @@ class FeatureControllerTest {
         fun create_feature_async_controller_success_test() {
             runTest {
                 val request = readTextResource("json/FeatureModelListRq.json")
-                val response: FeatureModelListRsDto = objectMapper.readJsonResource("json/FeatureModelListRs.json")
+                val response: FeatureModelListRsDto = jsonMapper.readJsonResource("json/FeatureModelListRs.json")
 
                 whenever(featureService.createFeatureAsync(any())).thenReturn(response)
 
@@ -120,7 +121,7 @@ class FeatureControllerTest {
         @Test
         fun create_feature_async_controller_error_validation_test() {
             runTest {
-                val response: FeatureModelListRsDto = objectMapper.readJsonResource("json/FeatureModelListRs.json")
+                val response: FeatureModelListRsDto = jsonMapper.readJsonResource("json/FeatureModelListRs.json")
 
                 whenever(featureService.createFeatureAsync(any())).thenReturn(response)
 

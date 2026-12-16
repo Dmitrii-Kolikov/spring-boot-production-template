@@ -9,9 +9,9 @@
 
 	<properties>
 		<java.version>17</java.version>
-		<kotlin.version>1.9.25</kotlin.version>
-		<spring-boot.version>3.5.15</spring-boot.version>
-		<spring.cloud.version>2025.0.0</spring.cloud.version>
+		<kotlin.version>2.3.21</kotlin.version>
+		<spring-boot.version>4.1.1</spring-boot.version>
+		<spring.cloud.version>2025.1.3</spring.cloud.version>
 		<maven.compiler.source>${java.version}</maven.compiler.source>
 		<maven.compiler.target>${java.version}</maven.compiler.target>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -79,7 +79,7 @@
 		</dependency>
 
 		<dependency>
-			<groupId>com.fasterxml.jackson.module</groupId>
+			<groupId>tools.jackson.module</groupId>
 			<artifactId>jackson-module-kotlin</artifactId>
 		</dependency>
 
@@ -103,6 +103,18 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 
@@ -140,16 +152,19 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>
+				<version>3.14.1</version>
 			</plugin>
 
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-dependency-plugin</artifactId>
+				<version>3.8.1</version>
 			</plugin>
 
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
+				<version>3.5.3</version>
 			</plugin>
 
 			<plugin>
@@ -206,6 +221,7 @@
 			<plugin>
 				<groupId>org.jsonschema2pojo</groupId>
 				<artifactId>jsonschema2pojo-maven-plugin</artifactId>
+				<version>1.3.3</version>
 				<executions>
 
 					<!-- ПЕРВЫЙ ЗАПУСК: json-schema-integration (API / Feign) -->
@@ -216,6 +232,7 @@
 							<goal>generate</goal>
 						</goals>
 						<configuration>
+							<annotationStyle>jackson3</annotationStyle>
 							<sourceDirectory>${project.basedir}/src/main/resources/json-schema-integration</sourceDirectory>
 							<targetPackage>com.spring.boot.production.template.api.dto.integration</targetPackage>
 							<classNameSuffix>Dto</classNameSuffix>
@@ -236,6 +253,7 @@
 							<goal>generate</goal>
 						</goals>
 						<configuration>
+							<annotationStyle>jackson3</annotationStyle>
 							<sourceDirectory>${project.basedir}/src/main/resources/json-schema-rest</sourceDirectory>
 							<targetPackage>com.spring.boot.production.template.api.dto.rest</targetPackage>
 							<classNameSuffix>Dto</classNameSuffix>
@@ -249,7 +267,6 @@
 					</execution>
 				</executions>
 			</plugin>
-
 		</plugins>
 	</build>
 </project>
