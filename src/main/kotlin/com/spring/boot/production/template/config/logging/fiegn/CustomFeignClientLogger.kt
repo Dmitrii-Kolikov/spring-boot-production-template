@@ -1,6 +1,5 @@
 package com.spring.boot.production.template.config.logging.fiegn
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.spring.boot.production.template.config.header.Headers
 import com.spring.boot.production.template.config.logging.mask.JsonStreamMasker
 import com.spring.boot.production.template.config.logging.mask.LogMask
@@ -9,6 +8,7 @@ import feign.Logger
 import feign.Request
 import feign.Response
 import org.slf4j.LoggerFactory
+import tools.jackson.databind.json.JsonMapper
 import kotlin.text.iterator
 
 /**
@@ -32,7 +32,7 @@ import kotlin.text.iterator
  * `spring.jackson.deserialization.fail-on-unknown-properties=false`
  */
 class CustomFeignClientLogger(
-    private val objectMapper: ObjectMapper,
+    private val jsonMapper: JsonMapper,
     private val isFeignLoggingEnabled: Boolean,
     private val isFeignMaskingEnabled: Boolean,
     private val isFeignShortLogs: Boolean,
@@ -179,9 +179,9 @@ class CustomFeignClientLogger(
         return try {
             val returnType = request.requestTemplate()?.methodMetadata()?.returnType()
             if (returnType != null && returnType != Void.TYPE && returnType != String::class.java && returnType != Response::class.java) {
-                val javaType = objectMapper.typeFactory.constructType(returnType)
-                val dto = objectMapper.readValue<Any>(rawJson, javaType)
-                objectMapper.writeValueAsString(dto)
+                val javaType = jsonMapper.typeFactory.constructType(returnType)
+                val dto = jsonMapper.readValue<Any>(rawJson, javaType)
+                jsonMapper.writeValueAsString(dto)
             } else {
                 rawJson
             }

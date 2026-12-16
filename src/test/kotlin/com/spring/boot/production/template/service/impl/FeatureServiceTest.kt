@@ -1,6 +1,5 @@
 package com.spring.boot.production.template.service.impl
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.spring.boot.production.template.api.dto.integration.FeatureIntegrationModelRsDto
 import com.spring.boot.production.template.api.dto.rest.FeatureModelListRqDto
 import com.spring.boot.production.template.config.exception.BusinessException
@@ -9,7 +8,7 @@ import com.spring.boot.production.template.enums.ProductionError
 import com.spring.boot.production.template.model.entity.FeatureEntity
 import com.spring.boot.production.template.repository.feign.ProductionClient
 import com.spring.boot.production.template.service.data.ProductionDataRepository
-import com.spring.boot.production.template.utils.UtilsTest.Companion.jacksonObjectMapperMock
+import com.spring.boot.production.template.utils.UtilsTest.Companion.jsonMapperMock
 import com.spring.boot.production.template.utils.UtilsTest.Companion.readJsonResource
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -20,13 +19,14 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import tools.jackson.databind.json.JsonMapper
 import kotlin.test.assertFailsWith
 
 class FeatureServiceTest {
     private val productionDataRepository: ProductionDataRepository = mock()
     private val productionClient: ProductionClient = mock()
     private val featureService = FeatureService(productionDataRepository, productionClient)
-    private val objectMapper: ObjectMapper = jacksonObjectMapperMock()
+    private val jsonMapper: JsonMapper = jsonMapperMock()
 
     @Test
     fun get_feature_service_success_test() {
@@ -67,9 +67,9 @@ class FeatureServiceTest {
     @Test
     fun create_feature_async_should_handle_success_and_errors_concurrently_service_success_test() {
         runTest {
-            val request: FeatureModelListRqDto = objectMapper.readJsonResource("json/FeatureModelListRq.json")
-            val response: FeatureIntegrationModelRsDto = objectMapper.readJsonResource("json/FeatureIntegrationModelRs.json")
-            val responseEntity: List<FeatureEntity> = objectMapper.readJsonResource("json/SaveAllLFeaturesEntityRs.json")
+            val request: FeatureModelListRqDto = jsonMapper.readJsonResource("json/FeatureModelListRq.json")
+            val response: FeatureIntegrationModelRsDto = jsonMapper.readJsonResource("json/FeatureIntegrationModelRs.json")
+            val responseEntity: List<FeatureEntity> = jsonMapper.readJsonResource("json/SaveAllLFeaturesEntityRs.json")
 
             val businessException = ProductionException(
                 subCode = "010",

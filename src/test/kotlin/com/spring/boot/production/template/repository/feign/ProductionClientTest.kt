@@ -6,7 +6,7 @@ import com.spring.boot.production.template.config.header.Headers
 import com.spring.boot.production.template.config.logging.fiegn.CustomFeignClientLogger
 import com.spring.boot.production.template.utils.StubDecoderTest
 import com.spring.boot.production.template.utils.StubEncoderTest
-import com.spring.boot.production.template.utils.UtilsTest
+import com.spring.boot.production.template.utils.UtilsTest.Companion.jsonMapperMock
 import com.spring.boot.production.template.utils.UtilsTest.Companion.readJsonResource
 import feign.Feign
 import feign.Logger
@@ -16,6 +16,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.cloud.openfeign.support.SpringMvcContract
+import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -23,7 +24,7 @@ import kotlin.test.assertNotNull
 class ProductionClientTest {
     private lateinit var mockWebServer: MockWebServer
     private lateinit var productionClient: ProductionClient
-    private val objectMapper = UtilsTest.jacksonObjectMapperMock()
+    private val jsonMapper: JsonMapper = jsonMapperMock()
 
     @BeforeEach
     fun setUp() {
@@ -34,8 +35,8 @@ class ProductionClientTest {
             .contract(SpringMvcContract())
             .encoder(StubEncoderTest())
             .decoder(StubDecoderTest())
-            .errorDecoder(ProductionErrorDecoder(objectMapper))
-            .logger(CustomFeignClientLogger(objectMapper, true, true, true, 409600))
+            .errorDecoder(ProductionErrorDecoder(jsonMapper))
+            .logger(CustomFeignClientLogger(jsonMapper, true, true, true, 409600))
             .logLevel(Logger.Level.FULL)
             .target(ProductionClient::class.java, "http://localhost:${mockWebServer.port}")
     }
@@ -64,7 +65,7 @@ class ProductionClientTest {
 
     @Test
     fun create_meeting_repository_test() {
-        val request: FeatureIntegrationModelRqDto = objectMapper.readJsonResource("json/FeatureIntegrationModelRq.json")
+        val request: FeatureIntegrationModelRqDto = jsonMapper.readJsonResource("json/FeatureIntegrationModelRq.json")
 
         mockWebServer.enqueue(
             MockResponse()
